@@ -2,7 +2,7 @@
 
 *Kavach* (Sanskrit: armour) + Chandra. An interactive simulation of an AI-driven SOC that scans an organisation's security environments, correlates suspicious activity and IOCs with OSINT and dark web intelligence, and sends scored incidents to L2 and L3 analysts every 15 minutes.
 
-Author: **Basu Chandra** (CTI & AI for cyber defence) · [LinkedIn](https://www.linkedin.com/in/basu-chandra-1437b0199/) · License: MIT
+Author: **Basu Chandra** (CTI & AI for cyber defence) · [LinkedIn](https://linkedin.com/in/basu-chandra) · License: MIT
 
 **Live demo:** https://bgm2022.github.io/kavachra/ (after GitHub Pages is enabled, see below)
 
