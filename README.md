@@ -6,7 +6,7 @@ Author: **Basu Chandra** (CTI & AI for cyber defence) · [LinkedIn](https://www.
 
 **Live demo:** https://bgm2022.github.io/kavachra/ (after GitHub Pages is enabled, see below)
 
-![Console](docs/console.png)
+![Console](console.png)
 
 > **This is a simulation.** Every asset, user, IP address (RFC 5737 documentation ranges), domain, hash and intelligence source is synthetic. It doesn't connect to any real system. It shows how the operating model works, so it can be discussed, demoed and built on.
 
@@ -30,12 +30,12 @@ Author: **Basu Chandra** (CTI & AI for cyber defence) · [LinkedIn](https://www.
 ### AI analyst case file
 For each incident the engine writes a summary, shows the reasoning chain (scan → OSINT → dark web → ATT&CK/ATLAS mapping → routing), and lists recommended actions. **Every containment step needs an analyst's approval.**
 
-![Case file](docs/case-file.png)
+![Case file](case-file.png)
 
 ### Client API and sharing
 Documented endpoints for tenants: `GET /v1/incidents`, `GET /v1/incidents/{id}`, `GET /v1/iocs`, `POST /v1/iocs`, `POST /v1/webhooks` (HMAC-signed), and a TAXII 2.1 collection. The page generates per-tenant keys, shows the live webhook payload in Kavachra JSON or **STIX 2.1** format, and keeps a delivery log.
 
-![Client API](docs/client-api.png)
+![Client API](client-api.png)
 
 ## Run it
 
