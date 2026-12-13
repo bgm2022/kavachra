@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kavachra SOC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, exact operations console; an analyst's instrument, not a movie prop.
+   IDEA: an architect's plan of the security network: one big exact drawing of the pipeline.
+   PICTURE: live pipeline diagram (sources -> scan -> correlate -> score -> L2/L3) with the 15-min dispatch clock.
+   COLOUR and TYPE: white, black, concrete planes, safety yellow only on the dispatch clock; Hanken Grotesk.
+   LAYOUT: modest title in a corner, wide margins, drawing first, then queues, incident, intel, integrations, API. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ecebe6);--mute:light-dark(#5e5e5a,#a3a29c);--plane:light-dark(#e9e9e5,#262624);--plane2:light-dark(#d8d8d4,#33332f);--line:light-dark(#cfcfca,#3d3d38);--y:#ffe600;--crit:light-dark(#b3261e,#ff7a6e);--high:light-dark(#b45309,#f5a454);--med:light-dark(#4b5563,#b8bcc4);--ok:light-dark(#166534,#7ed39b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,3.5vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:600;line-height:1.1;margin:0;text-wrap:balance}h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:6px}h3{font-size:17px}
+.mute{color:var(--mute)}.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}.small{font-size:13px}
+button,select,input{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--ink);border-radius:2px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg)}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}@media(min-width:900px){html{scroll-padding-top:170px}}
+td.mono{overflow-wrap:anywhere;word-break:break-all}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;color:var(--mute);font-size:13px}
+.sev{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:2px;white-space:nowrap}.s-Critical{background:var(--crit);color:#fff}.s-High{background:var(--high);color:#fff}.s-Medium{background:var(--plane2);color:var(--ink)}.s-Low{background:var(--plane);color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--ink);padding-bottom:14px}
+.top h1{font-size:clamp(26px,3vw,36px)}.top .who{font-size:14px;color:var(--mute)}
+nav.scroll{display:flex;gap:18px;padding-top:12px;white-space:nowrap;font-size:14px}nav a{color:var(--ink);text-decoration:none;border-bottom:1px solid transparent}nav a:hover{border-color:var(--ink)}
+@media(min-width:900px){header.sticky{position:sticky;top:0;z-index:5;background:var(--bg)}}
+</style>
+<header class="band sticky" style="padding-bottom:12px">
+ <div class="wrap">
+  <div class="top">
+   <div><h1>Kavachra</h1><div class="who">AI security operations network · <i>Kavach</i> (armour) + Chandra · designed by Basu Chandra</div></div>
+   <div class="small mute" id="clockLine">Simulation clock: starting…</div>
+  </div>
+  <nav class="scroll"><a href="#pipeline">Pipeline</a><a href="#queues">L2 / L3 queues</a><a href="#incident">Incident</a><a href="#intel">IOC correlation</a><a href="#integrations">Integrations</a><a href="#api">Client API</a><a href="#log">Dispatch log</a></nav>
+ </div>
+</header>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:28px;align-items:stretch}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;min-height:360px;background:var(--plane);border:1px solid var(--line)}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.clock{background:var(--y);color:#111;padding:22px;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+.clock .big{font-size:clamp(52px,7vw,84px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.clock .lbl{font-size:14px;font-weight:600}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.ctl label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:20px}
+.kpi{background:var(--bg);padding:14px 16px}.kpi b{display:block;font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}.kpi span{font-size:13px;color:var(--mute)}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+</style>
+<section class="band" id="pipeline" style="padding-top:20px">
+ <div class="wrap">
+  <div class="hero">
+   <div class="fig" id="pipe"><svg id="pipeSvg" role="img" aria-label="Live pipeline: sources, internal scan, correlation with OSINT and dark web, risk scoring, dispatch to L2 and L3"></svg></div>
+   <div class="clock" aria-live="polite">
+    <div><div class="lbl">Next L2 / L3 dispatch in</div><div class="big" id="countdown">15:00</div></div>
+    <div class="small"><b id="pendingN">0</b> findings waiting · cycle <b id="cycleN">0</b><br>Every 15 minutes the AI engine groups findings into incidents, scores them and routes High to L2 and Critical to L3.</div>
+   </div>
+  </div>
+  <div class="ctl">
+   <button class="pri" id="runBtn">Pause</button>
+   <button id="scanNow">Run scan and dispatch now</button>
+   <label>Speed <select id="speed"><option value="1">Real time</option><option value="60" selected>60× (15 min = 15 s)</option><option value="300">300×</option></select></label>
+   <label><input type="checkbox" id="oob" checked style="min-height:auto;width:18px;height:18px"> Page L3 at once for Critical</label>
+  </div>
+  <div class="ctl" aria-label="Inject attack scenario">
+   <span class="small mute">Inject scenario:</span>
+   <button data-sc="ransom">Ransomware precursor</button>
+   <button data-sc="creds">Dark web credential leak</button>
+   <button data-sc="bec">BEC lookalike domain</button>
+   <button data-sc="llm">Prompt injection on internal AI</button>
+   <button data-sc="exfil">Data exfiltration</button>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <p class="note">Simulation: every asset, user, IP (documentation ranges), domain, hash and intel source on this page is synthetic.</p>
+ </div>
+</section>
+
+<style>
+.q{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}@media(max-width:800px){.q{grid-template-columns:minmax(0,1fr)}}
+.qh{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--ink);padding-bottom:8px;margin-bottom:10px}
+.card{border:1px solid var(--line);padding:12px 14px;margin-bottom:10px;background:var(--bg);cursor:pointer}
+.card:hover,.card.sel{border-color:var(--ink)}.card .t{font-weight:600;margin:4px 0}.card .m{font-size:13px;color:var(--mute)}
+.card .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.card .acts button{min-height:36px;font-size:14px;padding:0 10px}
+.empty{padding:24px;border:1px dashed var(--line);color:var(--mute);font-size:14px}
+.st{font-size:12px;font-weight:600;padding:2px 6px;border:1px solid var(--line)}
+</style>
+<section class="band" id="queues" style="background:var(--plane)">
+ <div class="wrap">
+  <h2>Analyst queues</h2><p class="mute" style="margin-top:0">Incidents routed by the last dispatch cycles. Select one to open the AI analyst's case file.</p>
+  <div class="q">
+   <div><div class="qh"><h3>L2 · investigation</h3><span class="small mute" id="l2c"></span></div><div id="l2"></div></div>
+   <div><div class="qh"><h3>L3 · response &amp; hunting</h3><span class="small mute" id="l3c"></span></div><div id="l3"></div></div>
+  </div>
+ </div>
+</section>
+
+<style>
+.case{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px}@media(max-width:900px){.case{grid-template-columns:minmax(0,1fr)}}
+ol.chain{padding-left:20px;margin:8px 0}ol.chain li{margin-bottom:6px}
+.act{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.act button{min-height:36px;font-size:14px}
+</style>
+<section class="band" id="incident">
+ <div class="wrap"><div id="caseBox"><h2>Incident case file</h2><p class="empty">No incident selected yet. Inject a scenario or wait for the next dispatch, then pick an incident from a queue.</p></div></div>
+</section>
+
+<section class="band" id="intel" style="background:var(--plane)">
+ <div class="wrap">
+  <h2>IOC correlation</h2><p class="mute" style="margin-top:0">Indicators seen inside the network in this session, enriched with OSINT reputation and dark web mentions. Newest first.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Indicator</th><th>Type</th><th>Internal sightings</th><th>OSINT</th><th>Dark web</th><th>Verdict</th><th>Last seen</th></tr></thead><tbody id="iocBody"></tbody></table></div>
+ </div>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.int{background:var(--bg);padding:14px;display:flex;flex-direction:column;gap:6px}
+.int .h{display:flex;justify-content:space-between;gap:8px;align-items:center}.int b{font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}.dot.off{background:var(--line)}
+.int button{min-height:34px;font-size:13px;padding:0 10px;align-self:flex-start}
+</style>
+<section class="band" id="integrations">
+ <div class="wrap">
+  <h2>Integrated environments</h2><p class="mute" style="margin-top:0">Internal telemetry the engine scans, and the intelligence it correlates against. Disconnect one to see coverage drop.</p>
+  <h3 style="margin:18px 0 10px">Internal security environments</h3><div class="grid" id="intInt"></div>
+  <h3 style="margin:24px 0 10px">Intelligence sources</h3><div class="grid" id="intIntel"></div>
+ </div>
+</section>
+
+<style>
+.api{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}@media(max-width:900px){.api{grid-template-columns:minmax(0,1fr)}}
+pre{background:var(--plane);border:1px solid var(--line);padding:14px;font:12.5px/1.5 "JetBrains Mono",ui-monospace,monospace;max-height:380px;overflow:auto;margin:8px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.key{font-family:"JetBrains Mono",monospace;font-size:13px;padding:10px;border:1px solid var(--line);background:var(--plane);flex:1}
+</style>
+<section class="band" id="api" style="background:var(--plane)">
+ <div class="wrap">
+  <h2>Client API &amp; sharing</h2><p class="mute" style="margin-top:0">Clients pull incidents and IOCs over REST, push their own indicators back, or receive each dispatch by webhook. IOCs can be shared as STIX 2.1 over TAXII.</p>
+  <div class="api">
+   <div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr></thead><tbody>
+     <tr><td class="mono">GET</td><td class="mono">/v1/incidents?since=&amp;severity=</td><td>Incidents routed to L2/L3</td></tr>
+     <tr><td class="mono">GET</td><td class="mono">/v1/incidents/{id}</td><td>Full case file with AI reasoning</td></tr>
+     <tr><td class="mono">GET</td><td class="mono">/v1/iocs?verdict=malicious</td><td>Correlated indicators</td></tr>
+     <tr><td class="mono">POST</td><td class="mono">/v1/iocs</td><td>Client submits its own IOCs for watching</td></tr>
+     <tr><td class="mono">POST</td><td class="mono">/v1/webhooks</td><td>Register a dispatch webhook (HMAC-signed)</td></tr>
+     <tr><td class="mono">GET</td><td class="mono">/taxii2/collections/{id}/objects</td><td>STIX 2.1 indicator feed</td></tr>
+    </tbody></table></div>
+    <h3 style="margin-top:18px">API key for a client tenant</h3>
+    <div class="row" style="margin-top:8px"><select id="tenant"><option>Client: Gulf retail bank</option><option>Client: Lottery operator</option><option>Client: AI startup</option></select><button id="genKey">Generate key</button></div>
+    <div class="row" style="margin-top:8px"><span class="key" id="keyOut">No key generated</span><button id="copyKey">Copy</button></div>
+    <p class="small mute">Keys are scoped per tenant (read:incidents, read:iocs, write:iocs) and shown once. Simulated: they open nothing.</p>
+    <pre id="curl"></pre>
+   </div>
+   <div>
+    <div class="row" style="justify-content:space-between"><h3>Last webhook payload</h3><div class="row"><select id="fmt"><option value="json">Kavachra JSON</option><option value="stix">STIX 2.1 bundle</option></select><button id="copyPayload">Copy</button></div></div>
+    <pre id="payload">No dispatch yet.</pre>
+    <h3>Webhook deliveries</h3>
+    <div class="scroll"><table class="stack"><thead><tr><th>Time</th><th>Tenant</th><th>Event</th><th>Status</th></tr></thead><tbody id="hooks"></tbody></table></div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="log">
+ <div class="wrap">
+  <h2>Dispatch log</h2><p class="mute" style="margin-top:0">One row per 15-minute cycle: what was scanned, what was suppressed as noise, and what reached analysts.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Cycle</th><th>Sim time</th><th>Events scanned</th><th>Findings</th><th>Suppressed</th><th>To L2</th><th>To L3</th></tr></thead><tbody id="logBody"></tbody></table></div>
+ </div>
+</section>
+
+<style>footer{border-top:1px solid var(--ink);font-size:14px;color:var(--mute)}footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}</style>
+<footer class="band"><div class="wrap"><div><b style="color:var(--ink)">Kavachra</b> · concept and simulation by Basu Chandra, CTI &amp; SOC consultant · <a href="https://github.com/bgm2022" style="color:inherit">github.com/bgm2022</a></div><div>Simulation only. No real telemetry, people or organisations.</div></div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const R=(a)=>a[Math.floor(Math.random()*a.length)], ri=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const hex=n=>Array.from({length:n},()=>"0123456789abcdef"[ri(0,15)]).join("");
+const pad=n=>String(n).padStart(2,"0");
+const fmt=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+const INTERNAL=[["SIEM","Log analytics workspace, 42 data connectors","siem"],["EDR / XDR","3,180 endpoints and servers","edr"],["Identity (IdP)","SSO, MFA and sign-in logs","iam"],["Email security","Gateway verdicts and user reports","mail"],["Firewall & proxy","Perimeter, DNS and web proxy","net"],["Cloud","Two cloud tenants: audit and flow logs","cloud"],["DLP","Endpoint and SaaS data-loss policies","dlp"],["Vulnerability scanner","Weekly authenticated scans","vuln"],["OT / ICS","Branch ATM and payment network sensors","ot"],["AI applications","Internal LLM assistant gateway logs","ai"]].map(([n,d,k])=>({n,d,k,on:true}));
+const INTEL=[["OSINT reputation feeds","IP, domain and hash reputation (open feeds)","osint"],["Malware sandbox","Detonation verdicts for files and URLs","sandbox"],["Dark web collectors","Forums, markets, leak sites, closed channels","dw"],["Telegram monitoring","Fraud and combo-list channels","tg"],["Paste & code sites","Leaked keys and configs","paste"],["Geopolitical briefings","Regional actor activity notes","geo"]].map(([n,d,k])=>({n,d,k,on:true}));
+
+const ASSETS=["FIN-WS-0412","HR-LT-0177","SRV-SQL-02","SRV-DC-01","CORE-APP-07","ATM-GW-03","DEV-LT-0921","EXEC-LT-0005","PAY-SRV-11","AI-GW-01"];
+const USERS=["a.rahman","s.iyer","m.khoury","l.chen","f.haddad","r.menon","n.ali","j.costa"];
+const FORUMS=["access-broker forum (RU-language)","carding market","ransomware leak site","combo-list Telegram channel","initial-access auction thread"];
+const ip=()=>R(["203.0.113.","198.51.100.","192.0.2."])+ri(2,254);
+const dom=()=>R(["secure-","login-","update-","portal-","cdn-"])+R(["acmebank","payhub","corpmail","hr-benefits","itdesk"])+R(["-verify",".support","-sso",""])+".example";
+
+const SC={
+ ransom:{title:"Ransomware precursor on finance segment",tactics:["T1110 Brute force","T1021.001 RDP","T1059.001 PowerShell","T1071 C2 over HTTPS"],src:["edr","net","siem"],base:88,
+  story:"RDP brute force from an IP sold as 'corporate access' on an access-broker forum, followed by an encoded PowerShell beacon to known C2 infrastructure.",
+  actions:["Isolate FIN-WS-0412 via EDR","Block C2 IP and domain at firewall and proxy","Disable exposed RDP on finance segment","Reset credentials for accounts used in the brute force","Hunt for the beacon hash across all endpoints"]},
+ creds:{title:"Leaked employee credentials used from abroad",tactics:["T1078 Valid accounts","T1110.004 Credential stuffing","T1621 MFA fatigue"],src:["iam","dw","tg"],base:84,
+  story:"Corporate email and password pairs appeared in a combo-list channel; 40 minutes later one account signed in from a new country after repeated MFA pushes.",
+  actions:["Force password reset and revoke sessions","Block sign-in from the source ASN","Require phishing-resistant MFA for the user","Notify user and their manager","Search the leak for other corporate accounts"]},
+ bec:{title:"Business email compromise via lookalike domain",tactics:["T1566.002 Spearphishing link","T1583.001 Domains","T1534 Internal spearphishing"],src:["mail","osint","net"],base:74,
+  story:"A domain registered 3 days ago that imitates the payments portal sent invoice-change requests to finance staff; two users clicked.",
+  actions:["Quarantine the messages tenant-wide","Block the lookalike domain","Check the two clicking users for token theft","Hold pending vendor bank-detail changes","Request takedown of the domain"]},
+ llm:{title:"Prompt injection against internal AI assistant",tactics:["AML.T0051 LLM prompt injection","AML.T0057 LLM data leakage","T1530 Data from cloud storage"],src:["ai","dlp","siem"],base:81,
+  story:"A shared document carried hidden instructions that made the internal assistant summarise HR records into a chat with an external guest; DLP caught part of the output.",
+  actions:["Disable the assistant's document connector for the tenant","Remove the poisoned document and scan for others","Add output filtering for personal data","Review the guest account and its access","Add the pattern to the AI red-team test set"]},
+ exfil:{title:"Large upload to personal cloud storage",tactics:["T1567.002 Exfiltration to cloud storage","T1048 Exfiltration over alternative protocol"],src:["dlp","net","cloud"],base:69,
+  story:"6.2 GB of customer statements uploaded from a server account to a consumer cloud storage domain outside business hours.",
+  actions:["Block the destination for the server account","Preserve proxy and DLP logs","Interview the account owner through HR","Check the data set against regulatory notification rules"]}
+};
+const NOISE=[["Port scan from internet","T1046 Network service discovery","net",22],["Phishing email blocked","T1566 Phishing","mail",18],["Impossible travel (VPN)","T1078 Valid accounts","iam",35],["Unsigned binary executed","T1204 User execution","edr",42],["Outdated TLS on server","Vulnerability","vuln",28],["Suspicious DNS to new domain","T1071.004 DNS","net",48],["Multiple failed logins","T1110 Brute force","iam",38],["Macro document opened","T1204.002 Malicious file","edr",55],["Cloud key used from new IP","T1078.004 Cloud accounts","cloud",58],["ATM gateway config change","T1565 Data manipulation","ot",62]];
+
+const S={sim:new Date(),next:null,run:true,speed:60,cycle:0,pending:[],incidents:[],iocs:new Map(),log:[],hooks:[],k:{events:0,iocs:0,dw:0,supp:0,l2:0,l3:0},flow:[0,0,0,0,0],sel:null,lastPayload:null};
+S.next=new Date(S.sim.getTime()+15*60000);
+
+const cov=()=>INTERNAL.filter(x=>x.on).length/INTERNAL.length;
+const on=k=>[...INTERNAL,...INTEL].find(x=>x.k===k)?.on;
+
+function addIOC(v,type,{osint,dw,verdict}){const o=S.iocs.get(v)||{v,type,seen:0,osint,dw,verdict,last:null};o.seen++;o.last=new Date(S.sim);if(dw)o.dw=dw;if(osint)o.osint=osint;if(verdict)o.verdict=verdict;S.iocs.set(v,o);S.k.iocs=S.iocs.size;}
+
+function enrich(){ // OSINT + dark web correlation of a finding's indicator
+ const bad=Math.random();
+ const osint=on("osint")?(bad>.55?`${ri(60,98)}/100 malicious · ${ri(3,19)} feeds`:bad>.3?`${ri(20,55)}/100 suspicious`:"no reports"):"feed offline";
+ const dw=on("dw")&&bad>.8?`mentioned in ${R(FORUMS)}`:"";
+ if(dw)S.k.dw++;
+ return {osint,dw,boost:(bad>.55?12:0)+(dw?15:0),verdict:bad>.55?"malicious":bad>.3?"suspicious":"benign"};
+}
+
+function scanTick(dtMin){ // background telemetry: noise findings at a rate scaled by coverage
+ const ev=Math.round(dtMin*ri(900,1400)*cov());S.k.events+=ev;S.flow[0]+=ev;S.flow[1]+=ev;
+ const n=Math.random()<dtMin*0.35*cov()?1:0;
+ for(let i=0;i<n;i++){const [t,tac,src,sc]=R(NOISE);if(!on(src))continue;
+  const v=src==="mail"||src==="net"?dom():src==="edr"?hex(64):ip();const e=enrich();
+  addIOC(v,v.length===64?"sha256":v.includes(".example")?"domain":"ipv4",e);
+  S.pending.push({title:t,tactics:[tac],asset:R(ASSETS),user:R(USERS),ioc:v,src,score:Math.min(99,sc+e.boost+ri(-5,5)),intel:e,at:new Date(S.sim)});S.flow[2]++;}
+}
+
+function inject(key){
+ const s=SC[key];const asset={llm:"AI-GW-01",creds:"SSO",ransom:"FIN-WS-0412",exfil:"PAY-SRV-11"}[key]||R(ASSETS);const user=R(USERS);
+ const iocs=[];
+ const mk=(v,type,dw)=>{const e=enrich();if(dw&&on("dw")){e.dw=`mentioned in ${dw}`;S.k.dw++;}e.verdict="malicious";e.osint=on("osint")?`${ri(70,98)}/100 malicious · ${ri(5,21)} feeds`:"feed offline";addIOC(v,type,e);iocs.push({v,type,...e});};
+ if(key==="ransom"){mk(ip(),"ipv4","access-broker forum (RU-language)");mk(dom(),"domain");mk(hex(64),"sha256");}
+ if(key==="creds"){mk(`${user}@corp.example`,"email","combo-list Telegram channel");mk(ip(),"ipv4");}
+ if(key==="bec"){mk(dom(),"domain");mk(ip(),"ipv4");}
+ if(key==="llm"){mk("hr-handbook-v3.docx · "+hex(12),"file");mk(`guest-${hex(4)}@partner.example`,"email");}
+ if(key==="exfil"){mk(dom(),"domain");mk(ip(),"ipv4");}
+ const missing=s.src.filter(x=>!on(x));
+ const score=Math.min(99,s.base+ri(0,8)+iocs.filter(i=>i.dw).length*5-missing.length*15);
+ iocs.forEach((i,n)=>S.pending.push({title:s.title,tactics:s.tactics,asset,user,ioc:i.v,src:s.src[n%s.src.length],score,intel:i,at:new Date(S.sim),sc:key}));
+ S.flow[2]+=iocs.length;
+ if($("oob").checked&&score>=90)dispatch(true);
+ render();
+}
+
+function sevOf(s){return s>=90?"Critical":s>=75?"High":s>=50?"Medium":"Low";}
+
+function dispatch(outOfBand=false){
+ if(!outOfBand)S.cycle++;
+ const groups=new Map();
+ for(const f of S.pending){const key=f.sc?`${f.sc}|${f.asset}`:`${f.asset}|${f.user}`;(groups.get(key)||groups.set(key,[]).get(key)).push(f);}
+ let l2=0,l3=0,supp=0;
+ for(const [,fs] of groups){
+  const sc=fs.find(f=>f.sc)?.sc;const top=Math.max(...fs.map(f=>f.score))+(fs.length>1&&!sc?6:0);
+  const score=Math.min(99,top);const sev=sevOf(score);
+  if(outOfBand&&score<90)continue;
+  if(score<50){supp+=fs.length;continue;}
+  const tier=score>=85?"L3":"L2";tier==="L3"?l3++:l2++;
+  const s=sc?SC[sc]:null;
+  const inc={id:`KV-${String(S.incidents.length+1041).padStart(5,"0")}`,title:s?s.title:fs[0].title+(fs.length>1?` + ${fs.length-1} related`:""),sev,score,tier,status:"New",
+   asset:fs[0].asset,user:fs[0].user,tactics:[...new Set(fs.flatMap(f=>f.tactics))],iocs:fs.map(f=>({v:f.ioc,osint:f.intel.osint,dw:f.intel.dw,verdict:f.intel.verdict})),
+   sources:[...new Set(fs.map(f=>f.src))],created:new Date(S.sim),story:s?s.story:`${fs.length} correlated finding(s) on ${fs[0].asset} involving ${fs[0].user}. Highest-risk indicator: ${fs[0].ioc} (${fs[0].intel.osint}).`,
+   actions:s?s.actions:["Validate the activity with the asset owner","Block the indicator if confirmed malicious","Add a detection for recurrence"],outOfBand};
+  S.incidents.unshift(inc);
+ }
+ S.pending=outOfBand?S.pending.filter(f=>!(f.score>=90)):[];
+ S.k.supp+=supp;S.k.l2+=l2;S.k.l3+=l3;S.flow[3]+=l2+l3;S.flow[4]+=l2+l3;
+ if(!outOfBand){S.log.unshift({c:S.cycle,t:fmt(S.sim),ev:S.k.events-(S.log[0]?.evTotal||0),evTotal:S.k.events,f:[...groups.values()].flat().length,supp,l2,l3});}
+ const newest=S.incidents[0];
+ if((l2+l3)&&newest){S.lastPayload=newest;
+  ["Gulf retail bank","Lottery operator","AI startup"].forEach(t=>S.hooks.unshift({t:fmt(S.sim),ten:t,ev:outOfBand?"incident.critical":"dispatch.cycle",st:Math.random()<.93?"200 OK":"retry (503)"}));
+  S.hooks=S.hooks.slice(0,12);}
+ if(!outOfBand)S.next=new Date(S.sim.getTime()+15*60000);
+}
+
+/* ---------- rendering ---------- */
+function drawPipe(){
+ const s=$("pipeSvg"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+ const narrow=W<560;const cols=narrow?1:5;
+ const lbl=[["Sources",`${INTERNAL.filter(x=>x.on).length}/${INTERNAL.length} internal · ${INTEL.filter(x=>x.on).length}/${INTEL.length} intel`],["Internal scan",`${S.k.events.toLocaleString()} events`],["Correlate",`${S.k.iocs} IOCs · ${S.k.dw} dark web hits`],["Risk score",`${S.k.supp} suppressed as noise`],["Dispatch",`L2 ${S.k.l2} · L3 ${S.k.l3}`]];
+ let o="";
+ if(!narrow){
+  const pw=(W-60)/5,bh=110,y=H/2-bh/2;
+  lbl.forEach((l,i)=>{const x=30+i*pw+8,w=pw-16;
+   o+=`<rect x="${x+4}" y="${y+6}" width="${w}" height="${bh}" fill="var(--plane2)"/><rect x="${x}" y="${y}" width="${w}" height="${bh}" fill="var(--bg)" stroke="var(--ink)"/>`;
+   o+=`<text x="${x+12}" y="${y+28}" font-size="15" font-weight="600" fill="var(--ink)">${esc(l[0])}</text>`;
+   o+=`<foreignObject x="${x+12}" y="${y+38}" width="${w-20}" height="${bh-44}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;line-height:1.35;color:var(--mute)">${esc(l[1])}</div></foreignObject>`;
+   if(i<4)o+=`<line x1="${x+w}" y1="${y+bh/2}" x2="${x+w+16}" y2="${y+bh/2}" stroke="var(--ink)" stroke-width="1.5"/><path d="M${x+w+16},${y+bh/2-5} l7,5 l-7,5z" fill="var(--ink)"/>`;
+  });
+  // intel feed into correlate
+  const cx=30+2*pw+pw/2;o+=`<line x1="${cx}" y1="${y-50}" x2="${cx}" y2="${y}" stroke="var(--ink)" stroke-dasharray="4 4"/><text x="${cx}" y="${y-58}" text-anchor="middle" font-size="13" fill="var(--mute)">OSINT · dark web · Telegram · sandbox</text>`;
+  // queues out of dispatch
+  const dx=30+4*pw+pw/2;o+=`<line x1="${dx}" y1="${y+bh+6}" x2="${dx}" y2="${y+bh+46}" stroke="var(--ink)"/><text x="${dx}" y="${y+bh+64}" text-anchor="middle" font-size="13" fill="var(--mute)">every 15 min → L2 / L3</text>`;
+  // moving pulses
+  const t=(performance.now()/1000)%1;
+  for(let i=0;i<4;i++){if(!S.run)break;const x0=30+i*pw+pw-8,px=x0+t*16;o+=`<circle cx="${px}" cy="${y+bh/2}" r="3" fill="var(--ink)"/>`;}
+ } else {
+  const bh=(H-20)/5-8;lbl.forEach((l,i)=>{const y=10+i*(bh+8);o+=`<rect x="12" y="${y}" width="${W-24}" height="${bh}" fill="var(--bg)" stroke="var(--ink)"/><text x="24" y="${y+bh/2-2}" font-size="14" font-weight="600" fill="var(--ink)">${esc(l[0])}</text><text x="24" y="${y+bh/2+16}" font-size="13" fill="var(--mute)">${esc(l[1])}</text>`;});
+ }
+ s.innerHTML=o;
+}
+const ro=new ResizeObserver(drawPipe);ro.observe($("pipe"));
+
+function kpis(){const k=S.k;const mttd=S.incidents.length?Math.max(1,Math.round(S.incidents.slice(0,10).reduce((a,i)=>a+(i.outOfBand?1:7.5),0)/Math.min(10,S.incidents.length))):0;
+ $("kpis").innerHTML=[[k.events.toLocaleString(),"events scanned"],[k.iocs,"IOCs correlated"],[k.dw,"dark web matches"],[k.supp,"findings suppressed as noise"],[k.l2,"incidents to L2"],[k.l3,"incidents to L3"],[mttd?`${mttd} min`:"–","mean time to analyst"],[`${Math.round(cov()*100)}%`,"telemetry coverage"]].map(([v,l])=>`<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");}
+
+function card(i){return `<div class="card ${S.sel===i.id?"sel":""}" data-id="${esc(i.id)}" tabindex="0"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="sev s-${i.sev}">${i.sev} ${i.score}</span><span class="mono">${esc(i.id)}</span><span class="st">${esc(i.status)}</span>${i.outOfBand?'<span class="st">paged at once</span>':""}</div><div class="t">${esc(i.title)}</div><div class="m">${esc(i.asset)} · ${esc(i.user)} · ${esc(i.tactics[0])} · ${fmt(i.created)}</div>
+ <div class="acts"><button data-a="ack" data-id="${esc(i.id)}">Acknowledge</button>${i.tier==="L2"?`<button data-a="esc" data-id="${esc(i.id)}">Escalate to L3</button>`:""}<button data-a="close" data-id="${esc(i.id)}">Close</button></div></div>`;}
+function queues(){for(const t of ["L2","L3"]){const xs=S.incidents.filter(i=>i.tier===t&&i.status!=="Closed").slice(0,8);
+ $(t.toLowerCase()).innerHTML=xs.length?xs.map(card).join(""):`<div class="empty">Queue is clear.</div>`;$(t.toLowerCase()+"c").textContent=`${S.incidents.filter(i=>i.tier===t&&i.status!=="Closed").length} open`;}}
+
+function caseFile(){const i=S.incidents.find(x=>x.id===S.sel);if(!i)return;
+ $("caseBox").innerHTML=`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="sev s-${i.sev}">${i.sev} · risk ${i.score}</span><span class="mono">${esc(i.id)}</span><span class="st">${esc(i.tier)} · ${esc(i.status)}</span></div>
+ <h2 style="margin-top:10px">${esc(i.title)}</h2>
+ <div class="case"><div>
+  <h3 style="margin-top:14px">AI analyst summary</h3><p>${esc(i.story)}</p>
+  <h3>How the engine reached this</h3><ol class="chain">
+   <li>Internal scan flagged activity on <b>${esc(i.asset)}</b> (${esc(i.sources.join(", "))}).</li>
+   <li>${i.iocs.length} indicator(s) checked against OSINT: ${esc(i.iocs.map(x=>x.osint).join("; "))}.</li>
+   <li>${i.iocs.some(x=>x.dw)?`Dark web correlation: ${esc(i.iocs.filter(x=>x.dw).map(x=>x.dw).join("; "))}.`:"No dark web mentions for these indicators."}</li>
+   <li>Mapped to ${esc(i.tactics.join(", "))}.</li>
+   <li>Risk ${i.score} → routed to <b>${esc(i.tier)}</b>${i.outOfBand?" immediately (Critical)":" at the next 15-minute dispatch"}.</li></ol>
+  <p class="small mute">The engine drafts and ranks; containment steps wait for an analyst's approval.</p>
+ </div><div>
+  <h3 style="margin-top:14px">Recommended actions</h3>${i.actions.map((a,n)=>`<div class="act"><span>${esc(a)}</span><button data-ap="${n}" data-id="${esc(i.id)}">${(i.done||[]).includes(n)?"Approved":"Approve"}</button></div>`).join("")}
+  <h3 style="margin-top:18px">Indicators</h3><div class="scroll"><table><tr><th>Indicator</th><th>Verdict</th></tr>${i.iocs.map(x=>`<tr><td class="mono">${esc(x.v)}</td><td>${esc(x.verdict)}</td></tr>`).join("")}</table></div>
+ </div></div>`;}
+
+function iocTable(){const xs=[...S.iocs.values()].sort((a,b)=>b.last-a.last).slice(0,25);
+ $("iocBody").innerHTML=xs.length?xs.map(o=>`<tr><td class="mono">${esc(o.v.length>40?o.v.slice(0,20)+"…"+o.v.slice(-8):o.v)}</td><td>${esc(o.type)}</td><td style="text-align:right">${o.seen}</td><td>${esc(o.osint)}</td><td>${esc(o.dw||"—")}</td><td><b>${esc(o.verdict)}</b></td><td style="white-space:nowrap">${fmt(o.last)}</td></tr>`).join(""):`<tr><td colspan="7" class="mute">Waiting for the first scan…</td></tr>`;}
+
+function integrations(){const g=(arr,id)=>$(id).innerHTML=arr.map((x,n)=>`<div class="int"><div class="h"><b>${esc(x.n)}</b><span class="dot ${x.on?"":"off"}"></span></div><span class="small mute">${esc(x.d)}</span><span class="small">${x.on?"Connected · streaming":"Disconnected"}</span><button data-int="${id}" data-n="${n}">${x.on?"Disconnect":"Connect"}</button></div>`).join("");g(INTERNAL,"intInt");g(INTEL,"intIntel");}
+
+function payloadText(){const i=S.lastPayload;if(!i)return "No dispatch yet.";
+ if($("fmt").value==="json")return JSON.stringify({event:i.outOfBand?"incident.critical":"dispatch.cycle",cycle:S.cycle,incident:{id:i.id,title:i.title,severity:i.sev,risk:i.score,tier:i.tier,asset:i.asset,user:i.user,attack:i.tactics,created:fmt(i.created),summary:i.story,iocs:i.iocs,recommended_actions:i.actions}},null,2);
+ const now=new Date().toISOString();return JSON.stringify({type:"bundle",id:"bundle--"+crypto.randomUUID(),objects:i.iocs.map(x=>({type:"indicator",spec_version:"2.1",id:"indicator--"+crypto.randomUUID(),created:now,modified:now,name:x.v,pattern_type:"stix",pattern:/^\d+\.\d+\.\d+\.\d+$/.test(x.v)?`[ipv4-addr:value = '${x.v}']`:/^[a-f0-9]{64}$/.test(x.v)?`[file:hashes.'SHA-256' = '${x.v}']`:x.v.includes("@")?`[email-addr:value = '${x.v}']`:`[domain-name:value = '${x.v}']`,valid_from:now,labels:[x.verdict],description:`${i.id}: ${i.title}`}))},null,2);}
+function api(){$("payload").textContent=payloadText();
+ $("hooks").innerHTML=S.hooks.length?S.hooks.map(h=>`<tr><td style="white-space:nowrap">${esc(h.t)}</td><td>${esc(h.ten)}</td><td class="mono">${esc(h.ev)}</td><td>${esc(h.st)}</td></tr>`).join(""):`<tr><td colspan="4" class="mute">No deliveries yet.</td></tr>`;
+ $("curl").textContent=`curl -H "Authorization: Bearer ${$("keyOut").dataset.k||"<tenant key>"}" \\\n  "https://api.kavachra.example/v1/incidents?since=${new Date(S.sim.getTime()-3600e3).toISOString().slice(0,16)}&severity=high"`;}
+function logTable(){$("logBody").innerHTML=S.log.length?S.log.slice(0,20).map(l=>`<tr><td>#${l.c}</td><td style="white-space:nowrap">${esc(l.t)}</td><td style="text-align:right">${l.ev.toLocaleString()}</td><td style="text-align:right">${l.f}</td><td style="text-align:right">${l.supp}</td><td style="text-align:right">${l.l2}</td><td style="text-align:right">${l.l3}</td></tr>`).join(""):`<tr><td colspan="7" class="mute">The first cycle completes when the clock reaches 00:00.</td></tr>`;}
+
+function render(){kpis();queues();iocTable();api();logTable();if(S.sel)caseFile();drawPipe();$("pendingN").textContent=S.pending.length;$("cycleN").textContent=S.cycle;}
+
+/* ---------- clock ---------- */
+let last=performance.now(),acc=0;
+function loop(now){const dt=(now-last)/1000;last=now;
+ if(S.run){const simDt=dt*S.speed*1000;S.sim=new Date(S.sim.getTime()+simDt);acc+=simDt/60000;
+  if(acc>=0.5){scanTick(acc);acc=0;}
+  if(S.sim>=S.next){dispatch();render();}
+  const left=Math.max(0,(S.next-S.sim)/1000);$("countdown").textContent=`${pad(Math.floor(left/60))}:${pad(Math.floor(left%60))}`;
+  $("clockLine").textContent=`Simulation clock ${fmt(S.sim)} · ${S.speed}× · ${S.run?"running":"paused"}`;
+  $("pendingN").textContent=S.pending.length;}
+ if(!window.__lastDraw||now-window.__lastDraw>120){drawPipe();window.__lastDraw=now;if(Math.random()<.08){kpis();iocTable();}}
+ requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+
+/* ---------- events ---------- */
+$("runBtn").onclick=()=>{S.run=!S.run;$("runBtn").textContent=S.run?"Pause":"Resume";$("clockLine").textContent=`Simulation clock ${fmt(S.sim)} · ${S.run?"running":"paused"}`;};
+$("speed").onchange=e=>{S.speed=+e.target.value;};
+$("scanNow").onclick=()=>{scanTick(3);dispatch();render();};
+document.querySelectorAll("[data-sc]").forEach(b=>b.onclick=()=>{inject(b.dataset.sc);b.textContent=b.textContent.replace(/ ✓$/,"")+" ✓";});
+document.addEventListener("click",e=>{
+ const a=e.target.closest("[data-a]");if(a){e.stopPropagation();const i=S.incidents.find(x=>x.id===a.dataset.id);if(!i)return;
+  if(a.dataset.a==="ack")i.status="Acknowledged";if(a.dataset.a==="esc"){i.tier="L3";i.status="Escalated";}if(a.dataset.a==="close")i.status="Closed";render();return;}
+ const ap=e.target.closest("[data-ap]");if(ap){const i=S.incidents.find(x=>x.id===ap.dataset.id);i.done=[...(i.done||[]),+ap.dataset.ap];caseFile();return;}
+ const c=e.target.closest(".card");if(c){S.sel=c.dataset.id;queues();caseFile();document.getElementById("incident").scrollIntoView({behavior:"smooth"});return;}
+ const it=e.target.closest("[data-int]");if(it){const arr=it.dataset.int==="intInt"?INTERNAL:INTEL;arr[+it.dataset.n].on=!arr[+it.dataset.n].on;integrations();drawPipe();kpis();}
+});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.classList?.contains("card")){S.sel=e.target.dataset.id;caseFile();}});
+$("genKey").onclick=()=>{const k=`kv_live_${$("tenant").selectedIndex}${hex(30)}`;$("keyOut").textContent=k.slice(0,14)+"…"+k.slice(-6)+" (shown once)";$("keyOut").dataset.k=k;api();};
+const copy=(txt,btn)=>{navigator.clipboard.writeText(txt).then(()=>{btn.textContent="Copied";setTimeout(()=>btn.textContent="Copy",1200)}).catch(()=>{btn.textContent="Copy blocked"});};
+$("copyKey").onclick=e=>copy($("keyOut").dataset.k||"",e.target);
+$("copyPayload").onclick=e=>copy($("payload").textContent,e.target);
+$("fmt").onchange=api;
+
+// open mid-use: a few cycles of history and one live incident
+for(let c=0;c<3;c++){S.sim=new Date(S.sim.getTime()-0);scanTick(15);if(c===1)inject("creds");dispatch();S.sim=new Date(S.sim.getTime()+15*60000);S.next=new Date(S.sim.getTime()+15*60000);}
+S.sel=S.incidents[0]?.id;integrations();render();
+}
+</script>
+</body>
+</html>
